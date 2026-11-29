@@ -5,7 +5,7 @@ use ab_glyph::{Font, FontRef, OutlinedGlyph, PxScale, ScaleFont, point};
 
 use super::names::{NAMES, TRANSLATED};
 
-pub const TEXT_HEIGHT: f32 = 16.2;
+pub const GALAXY_ASCENT: f32 = 16.2;
 pub const SIZES: [f32; 13] = [
     0.88, 0.9, 0.92, 0.94, 0.96, 0.98, 1.0, 1.02, 1.04, 1.06, 1.08, 1.1, 1.12,
 ];
@@ -35,7 +35,7 @@ pub struct Drawn {
 pub struct Texts {
     pub font: FontRef<'static>,
     pub font_sizes: Vec<f32>,
-    pub height: usize,
+    pub name_height: usize,
     pub names: Vec<(usize, &'static str)>,
     pub half_size: Vec<Vec<Drawn>>,
     pub mean: Drawn,
@@ -204,7 +204,7 @@ pub fn texts() -> &'static Texts {
         let ascent_of_one = render(&font, "Galaxy", 100.0).ascent / 100.0;
         let font_sizes: Vec<f32> = SIZES
             .iter()
-            .map(|size| TEXT_HEIGHT * size / ascent_of_one)
+            .map(|size| GALAXY_ASCENT * size / ascent_of_one)
             .collect();
         let names: Vec<(usize, &str)> = NAMES
             .iter()
@@ -238,7 +238,7 @@ pub fn texts() -> &'static Texts {
             mean: mean(&half, height / 2),
             font,
             font_sizes,
-            height,
+            name_height: height,
             names,
             half_size,
         }
@@ -249,7 +249,7 @@ impl Texts {
     pub fn drawn(&self, text: &str, size: usize) -> Drawn {
         let ink = render(&self.font, text, self.font_sizes[size]);
         let narrowest = (NARROWEST as f32 * SIZES[size]) as usize;
-        let (canvas, width) = padded(&ink, PAD, self.height, narrowest);
+        let (canvas, width) = padded(&ink, PAD, self.name_height, narrowest);
         drawing(blurred(&canvas, width), width, size)
     }
 }
@@ -272,6 +272,6 @@ mod tests {
             })
             .max()
             .unwrap();
-        assert_eq!(texts.height, tallest);
+        assert_eq!(texts.name_height, tallest);
     }
 }

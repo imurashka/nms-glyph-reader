@@ -9,7 +9,7 @@ use image::RgbImage;
 use crate::picture::Rect;
 use line::{LEFT_OF_STRIP, Line, Match};
 pub use names::NAMES;
-use text::{Drawn, PAD, SIZES, TEXT_HEIGHT, Texts};
+use text::{Drawn, GALAXY_ASCENT, PAD, SIZES, Texts};
 
 const TEXT_STARTS_WITHIN: usize = LEFT_OF_STRIP / 2 + 3;
 const WORDS_START_WITHIN: usize = (LEFT_OF_STRIP + 180) / 2;
@@ -28,7 +28,7 @@ const LEAD_OVER_SECOND: f32 = 0.04;
 
 pub fn name(picture: &RgbImage, strip: &Rect) -> Option<(&'static str, Rect)> {
     let texts = text::texts();
-    let line = Line::under(picture, strip, texts.height)?;
+    let line = Line::under(picture, strip, texts.name_height)?;
     let rough = rough_matches(&line.halved(), texts);
     let mut exact = vec![Match::NONE; NAMES.len()];
     for (text, rough) in rough.into_iter().take(CHECKED_EXACTLY) {
@@ -65,7 +65,7 @@ fn rough_matches(half: &Line, texts: &Texts) -> Vec<(usize, Match)> {
         )
         .y;
     let rows = near(text_row, ROUGH_ROWS_REACH, half.rows());
-    let letters = text_row..text_row + (TEXT_HEIGHT / 2.0) as usize;
+    let letters = text_row..text_row + (GALAXY_ASCENT / 2.0) as usize;
     let word_starts = half.word_starts(letters, WORDS_START_WITHIN);
     let mut matches: Vec<(usize, Match)> = texts
         .half_size
@@ -172,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn a_name_reads_at_the_smallest_and_the_largest_text_size_searched() {
+    fn a_name_reads_from_94_to_106_percent_of_the_text_height() {
         for strip_width in [430, 860] {
             for size in [0.94, 1.0, 1.06] {
                 let read = |line| read(line, size, strip_width);

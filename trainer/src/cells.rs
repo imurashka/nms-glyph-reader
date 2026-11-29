@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use nms_glyph_reader::train;
+
 use crate::list::Picture;
 use crate::{CLASSES, INPUT, NOT_GLYPH, each};
 
@@ -50,21 +52,24 @@ fn record(out: &mut Vec<u8>, label: u8, cell: &[f32]) {
 }
 
 fn cut(picture: &Picture) -> Cut {
-    let bytes = match std::fs::read(&picture.path) {
-        Ok(bytes) => bytes,
-        Err(error) => return Cut::Skipped(format!("cannot open ({error})")),
+    let opened = std::fs::read(&picture.path)
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| train::picture(&bytes).map_err(|error| error.to_string()));
+    let image = match opened {
+        Ok(image) => image,
+        Err(why) => return Cut::Skipped(format!("cannot open ({why})")),
     };
     let mut out = Vec::new();
     let Some(glyphs) = &picture.glyphs else {
-        let rows = nms_glyph_reader::train::every_row_cells(&bytes);
-        let blobs = nms_glyph_reader::train::shape_cells(&bytes, &BLOB_LEVELS);
+        let rows = train::every_row_cells(&image);
+        let blobs = train::shape_cells(&image, &BLOB_LEVELS);
         let stride = blobs.len().div_ceil(MOST_BLOBS).max(1);
         for cell in rows.iter().chain(blobs.iter().step_by(stride)) {
             record(&mut out, NOT_GLYPH as u8, cell);
         }
         return Cut::NotGlyphs(out);
     };
-    let Some((read, rows)) = nms_glyph_reader::train::glyph_rows(&bytes) else {
+    let Some((read, rows)) = train::glyph_rows(&image) else {
         return Cut::Skipped("no glyph row found".to_owned());
     };
     let different = read
@@ -96,7 +101,7 @@ pub fn load(list: &Path, cache: &Path) -> Cells {
         std::fs::read(list)
             .unwrap()
             .into_iter()
-            .chain(nms_glyph_reader::train::net().to_bytes()),
+            .chain(train::embedded().to_bytes()),
     );
     if let Ok(mut bytes) = std::fs::read(cache)
         && bytes.starts_with(&key)

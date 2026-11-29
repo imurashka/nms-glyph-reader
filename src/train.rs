@@ -1,18 +1,24 @@
 use std::collections::HashSet;
 
+use image::RgbImage;
+
 use crate::net::cell::normalise;
 use crate::picture::decode;
 use crate::steps::rows;
 use crate::steps::shapes::{self, Ink};
+use crate::{Error, Reading};
 
 pub use crate::net::cell::SIDE;
-pub use crate::net::{Dense, NOT_GLYPH, Net, net, softmax, use_net};
+pub use crate::net::{Dense, NOT_GLYPH, Net, embedded, softmax};
+pub use crate::picture::decode::picture;
 pub use crate::steps::rows::GLYPHS;
 
-pub fn glyph_rows(bytes: &[u8]) -> Option<(String, Vec<Vec<Vec<f32>>>)> {
-    let picture = decode::picture(bytes).ok()?;
-    let layers = shapes::cut(&picture, &shapes::LEVELS);
-    let glyphs = crate::steps::glyphs::read(&picture, &layers, &rows::find(&layers))?;
+pub fn read_with(bytes: &[u8], net: &Net) -> Result<Reading, Error> {
+    crate::read_with(bytes, net)
+}
+
+pub fn glyph_rows(picture: &RgbImage) -> Option<(String, Vec<Vec<Vec<f32>>>)> {
+    let glyphs = crate::find_glyphs(picture, embedded())?;
     let rows = glyphs
         .voters
         .iter()
@@ -21,11 +27,8 @@ pub fn glyph_rows(bytes: &[u8]) -> Option<(String, Vec<Vec<Vec<f32>>>)> {
     Some((glyphs.text, rows))
 }
 
-pub fn every_row_cells(bytes: &[u8]) -> Vec<Vec<f32>> {
-    let Ok(picture) = decode::picture(bytes) else {
-        return Vec::new();
-    };
-    let layers = shapes::cut(&picture, &shapes::ALL);
+pub fn every_row_cells(picture: &RgbImage) -> Vec<Vec<f32>> {
+    let layers = shapes::cut(picture, &shapes::ALL);
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for (layer, rows) in layers.iter().zip(rows::find(&layers)) {
@@ -38,18 +41,14 @@ pub fn every_row_cells(bytes: &[u8]) -> Vec<Vec<f32>> {
     out
 }
 
-pub fn shape_cells(bytes: &[u8], levels: &[u8]) -> Vec<Vec<f32>> {
-    let Ok(picture) = decode::picture(bytes) else {
-        return Vec::new();
-    };
-    let picture = decode::shrunk(&picture).unwrap_or(picture);
-    let darkest = shapes::darkest_channel(&picture);
+pub fn shape_cells(picture: &RgbImage, levels: &[u8]) -> Vec<Vec<f32>> {
+    let shrunk = decode::shrunk(picture);
+    let view = shrunk.as_ref().unwrap_or(picture);
+    let inks: Vec<Ink> = levels.iter().map(|&level| Ink::Above(level)).collect();
     let mut out = Vec::new();
-    for &level in levels {
-        let mask = shapes::mask(&picture, &darkest, Ink::Above(level));
-        let shapes = shapes::find(&mask, shapes::MOST_SHAPES).unwrap_or_default();
-        for shape in shapes.iter().filter(|shape| rows::glyph_sized(shape)) {
-            out.extend(normalise(&mask.crop(shape)));
+    for layer in shapes::cut_view(view, 1.0, &inks) {
+        for shape in layer.shapes.iter().filter(|shape| rows::glyph_sized(shape)) {
+            out.extend(normalise(&layer.mask.crop(shape)));
         }
     }
     out

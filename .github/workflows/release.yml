@@ -25,8 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo build --release --locked
-      - run: test "$(target/release/${{ matrix.built }} tests/pictures/14.jpg)" = "217EB09D79D7 01D6:002F:01D6:017E Euclid"
-        shell: bash
+      - run: cargo test --release --locked --test app
       - run: mv target/release/${{ matrix.built }} ${{ matrix.asset }}
         shell: bash
       - uses: actions/upload-artifact@v7

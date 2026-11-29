@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NMS Glyph Reader: the portal address from a No Man’s Sky screenshot</title>
-<meta name="description" content="Drop a No Man’s Sky screenshot and get its portal address, galactic coordinates and galaxy. The glyphs are read in your browser; nothing is uploaded.">
+<meta name="description" content="Drop a No Man’s Sky screenshot and get its portal address, universal address, galactic coordinates and galaxy. The glyphs are read in your browser; nothing is uploaded.">
 <link rel="canonical" href="https://imurashka.github.io/nms-glyph-reader/">
 <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="NMS Glyph Reader">
@@ -37,6 +37,7 @@
     --crown: calc(6.5 * var(--beat));
     --z-under: -1;
     --z-crown: 10;
+    --z-view: 20;
     font-size: max(12px, min(16px + (-0.02 * max(0px, 768px - 100svh)), clamp(13px, 1.38vw, 16px)));
   }
   * { box-sizing: border-box; }
@@ -92,7 +93,7 @@
   main { flex: 1 0 auto; width: 100%; max-width: calc(var(--frame) + 2 * var(--side)); margin: 0 auto; padding: var(--breath) var(--side) 40px; }
   body.empty main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 28px; }
 
-  #drop { display: none; align-items: center; justify-content: center; border: 1px dashed var(--line); color: var(--dim); transition: border-color 140ms, background 140ms; }
+  #drop { display: none; align-items: center; justify-content: center; border: 1px dashed var(--line); color: var(--dim); transition: border-color var(--hover), background var(--hover); }
   #drop.over { border-color: var(--text); background: rgba(127, 127, 127, .06); }
   body.empty #drop { display: flex; flex: 1; min-height: 0; overflow: auto; padding: 32px; }
   body:not(.empty) #drop.over { display: flex; position: fixed; inset: 16px; z-index: 30; background: rgba(10, 15, 21, .78); }
@@ -104,11 +105,12 @@
   .pitch h2 { margin: -6px 0 0; font: 500 32px/1.15 var(--face-caps); color: var(--text); }
   .pitch p { margin: 0; font-size: 16px; line-height: 1.55; color: var(--dim); }
   .pitch .act { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
-  .sample { display: flex; flex-direction: column; gap: 10px; }
+  .sample { display: flex; flex-direction: column; gap: 8px; }
   .sample .shot { position: relative; overflow: hidden; border: 1px solid var(--line); }
   .sample .shot img { display: block; width: 100%; }
   .sample .ring { position: absolute; left: 0; top: 92.6%; width: 21.2%; height: 7%; border: 2px solid var(--text); border-radius: 3px; }
   .sample .corner { display: block; width: 100%; border: 1px solid var(--line); }
+  .sample .field { padding-block: 5px; }
   @media (width <= 860px) { .empty-view { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
 
   button.primary { height: 44px; padding: 0 1.6em; border: none; background: var(--text); color: var(--ground); font: 500 15px/1 var(--face-caps); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
@@ -128,11 +130,9 @@
   .segmented button:first-child { border-left: none; }
   .segmented button:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
 
-  #results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  #results[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #results[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+  #results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .result { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; grid-template-areas: "shot" "gcut" "xcut" "data"; align-content: start; background: var(--panel); border: 1px solid var(--line); isolation: isolate; }
-  .body, .pairs, .fields { display: contents; }
+  .body, .pairs { display: contents; }
   .result img.shot { grid-area: shot; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; cursor: zoom-in; }
   .remove { grid-area: shot; z-index: 1; align-self: start; justify-self: end; display: grid; place-items: center; width: 30px; height: 30px; margin: 8px; padding: 0; border: 1px solid rgba(255, 255, 255, .28); border-radius: 50%; background: rgba(10, 15, 21, .72); color: var(--text); cursor: pointer; transition: background-color var(--hover) ease, border-color var(--hover) ease, opacity var(--hover) ease; }
   .remove svg { width: 14px; height: 14px; }
@@ -145,6 +145,7 @@
   .glyphs img { width: calc((100% - 33px) / 12); aspect-ratio: 1; }
   .galaxy-cut { grid-area: xcut; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 10px 16px 16px; }
   .galaxy-cut canvas { height: 28px; max-width: 100%; }
+  .galaxy-cut .almanac { align-self: flex-end; }
   .cut canvas { display: block; background: #000; }
   .cut.waiting { background: rgba(127, 127, 127, .12); animation: waiting 1.4s ease-in-out infinite alternate; }
   .glyph-cut.waiting { aspect-ratio: 6 / 1; }
@@ -154,41 +155,85 @@
   .almanac:hover, .almanac:focus-visible { color: var(--text); text-decoration-color: currentColor; }
   .data { grid-area: data; display: grid; align-self: end; align-content: center; padding: 6px 16px; background: rgba(0, 0, 0, .28); border-top: 1px solid var(--line); }
   .field { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 6px 12px; min-width: 0; min-height: 0; padding: 10px 2px; border-bottom: 1px solid var(--line); }
-  .field .label { flex: none; width: 8.2rem; color: var(--dim); font: 500 var(--type-label)/1 var(--face-caps); letter-spacing: .16em; text-transform: uppercase; user-select: none; }
+  .field .label { flex: none; width: 10.3rem; white-space: nowrap; color: var(--dim); font: 500 var(--type-label)/1 var(--face-caps); letter-spacing: .16em; text-transform: uppercase; user-select: none; }
   .field .value { flex: none; font: 600 16px/1.2 var(--face-text); letter-spacing: .12em; white-space: nowrap; user-select: all; }
   .field.galaxy .value { letter-spacing: .02em; }
   .field.missing .value { color: var(--dim); font-weight: 400; letter-spacing: .02em; user-select: none; }
-  .fields.gal:last-child .field, #results[data-count="many"] .fields.gal .field, .field.almanac-row { border-bottom-color: transparent; }
-  .almanac-row a.value { color: var(--text); font-weight: 500; letter-spacing: .02em; text-decoration: underline; text-decoration-color: var(--underline); text-underline-offset: 3px; user-select: auto; transition: text-decoration-color var(--hover) ease; }
-  .almanac-row a.value:hover, .almanac-row a.value:focus-visible { text-decoration-color: currentColor; }
-  #results[data-count="many"] .almanac-row, #results:not([data-count="many"]) .almanac { display: none; }
-  #results[data-count="3"] .field .label { width: 100%; }
+  .pick { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+  .copy { position: relative; flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -4px 0; padding: 0; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--dim); font: inherit; cursor: pointer; transition: color var(--hover) ease, border-color var(--hover) ease; }
+  .copy:hover, .copy:focus-visible { color: var(--text); border-color: var(--line); }
+  .copy svg { width: 14px; height: 14px; }
+  .copy.done { color: var(--text); }
+  .copy.done svg { visibility: hidden; }
+  .copy.done::after { content: "✓"; position: absolute; font-size: 15px; line-height: 1; }
+  .copy.failed { color: var(--text); border-color: var(--dim); }
+  .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .data .field:last-child { border-bottom-color: transparent; }
+
   #results[data-count="1"] .result img.shot { max-height: min(54vh, 652px); object-position: 50% 100%; }
+  @media (width <= 860px) {
+    #results[data-count="1"] .data { padding: 0 16px; }
+  }
   @media (width >= 861px) {
     #results[data-count="1"] .result { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "shot shot" "data data" "gcut xcut"; }
-    #results[data-count="1"] .data { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0; border-bottom: 1px solid var(--line); }
-    #results[data-count="1"] .field { padding: 18px 24px; border-bottom: 0; }
-    #results[data-count="1"] .field + .field, #results[data-count="1"] .fields + .fields .field, #results[data-count="1"] .almanac-row { border-left: 1px solid var(--line); }
+    #results[data-count="1"] .data { padding: 0; border-bottom: 1px solid var(--line); }
+    #results[data-count="1"] .field { min-width: auto; padding: 18px 20px; border-bottom: 0; }
     #results[data-count="1"] .field .label { width: 100%; }
     #results[data-count="1"] .field .value { font-size: 19px; }
-    #results[data-count="1"] .almanac-row .value { font-size: 15px; }
-    #results[data-count="1"] .glyph-cut, #results[data-count="1"] .galaxy-cut { margin: 22px 24px; align-self: center; }
-    #results[data-count="many"] { grid-template-columns: minmax(0, 1fr); }
-    #results[data-count="many"] .result { grid-template-columns: minmax(390px, 26rem) minmax(0, 1fr) 256px; grid-template-rows: auto 1fr; grid-template-areas: "data gcut shot" "data xcut shot"; }
-    #results[data-count="many"] .data { align-self: stretch; padding: 6px 20px; border-top: 0; border-right: 1px solid var(--line); }
-    #results[data-count="many"] .glyph-cut { margin: 14px 20px 0; }
-    #results[data-count="many"] .galaxy-cut { margin: 10px 20px 14px; }
-  }
-  @media (861px <= width < 1160px) {
-    #results[data-count="1"] .data { grid-auto-columns: auto; }
-    #results[data-count="1"] .field { min-width: auto; padding-inline: 20px; }
     #results[data-count="1"] .field.galaxy .value { flex-shrink: 1; white-space: normal; }
+    #results[data-count="1"] .glyph-cut { align-self: center; margin: 22px 24px; }
+    #results[data-count="1"] .galaxy-cut { contain: size; align-self: stretch; align-items: flex-end; flex-wrap: nowrap; margin: 22px 24px; }
+    #results[data-count="1"] .galaxy-cut canvas { min-width: 0; height: 100%; object-fit: contain; object-position: left bottom; background: none; }
+    #results[data-count="1"] .galaxy-cut .almanac { flex: none; }
   }
-  @media (width <= 1100px) { #results { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (width <= 860px) { #results[data-count="1"] .data { padding: 0 16px; } }
-  @media (width <= 700px) { #results, #results[data-count="2"] { grid-template-columns: minmax(0, 1fr); } }
+  @media (861px <= width < 1080px) {
+    #results[data-count="1"] .data { grid-template-columns: repeat(2, auto); }
+    #results[data-count="1"] .field:nth-child(even) { border-left: 1px solid var(--line); }
+    #results[data-count="1"] .field:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  }
+  @media (width >= 1080px) {
+    #results[data-count="1"] .data { grid-auto-flow: column; }
+    #results[data-count="1"] .field + .field { border-left: 1px solid var(--line); }
+  }
 
-  #view { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; overflow: auto; background: rgba(0, 0, 0, .9); cursor: zoom-out; }
+  @media (width > 700px) {
+    #results[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  #results[data-count="3"] .field .label { width: 100%; }
+  @media (700px < width <= 1100px) {
+    #results[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (width > 1100px) {
+    #results[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+
+  @media (700px < width < 861px) {
+    #results[data-count="many"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (width >= 861px) {
+    #results[data-count="many"] .result { grid-template-areas: "data gcut shot" "data xcut shot"; }
+    #results[data-count="many"] .result img.shot { align-self: stretch; justify-self: stretch; width: auto; height: auto; min-width: 0; min-height: 0; aspect-ratio: auto; margin: 14px 14px 14px 0; }
+    #results[data-count="many"] .remove { margin: 22px; }
+    #results[data-count="many"] .data { align-self: stretch; padding: 6px 20px; border-top: 0; border-right: 1px solid var(--line); }
+    #results[data-count="many"] .glyph-cut { margin: 14px 20px 5px; }
+    #results[data-count="many"] .galaxy-cut { margin: 5px 20px 14px; }
+    #results[data-count="many"] .galaxy-cut canvas { min-width: 0; object-fit: contain; object-position: left bottom; background: none; }
+    #results[data-count="many"] .galaxy-cut .almanac { flex: none; }
+  }
+  @media (861px <= width < 1100px) {
+    #results[data-count="many"] .result { grid-template-columns: 300px minmax(0, 1fr) 220px; grid-template-rows: auto 1fr; }
+    #results[data-count="many"] .field .label { width: 100%; }
+    #results[data-count="many"] .galaxy-cut { align-self: start; }
+    #results[data-count="many"] .galaxy-cut canvas { flex: none; }
+  }
+  @media (width >= 1100px) {
+    #results[data-count="many"] .result { grid-template-columns: minmax(390px, 30rem) minmax(0, 1fr) 256px; grid-template-rows: 1fr 1fr; }
+    #results[data-count="many"] .galaxy-cut { contain: size; align-self: stretch; align-items: flex-end; flex-wrap: nowrap; }
+    #results[data-count="many"] .galaxy-cut canvas { height: 100%; }
+  }
+
+  #view { position: fixed; inset: 0; z-index: var(--z-view); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; overflow: auto; background: rgba(0, 0, 0, .9); cursor: zoom-out; }
   #view .big { display: block; max-width: 100%; max-height: calc(100vh - 32px); }
   #view .close { position: absolute; top: 10px; right: 16px; border: none; background: none; color: var(--text); font-size: 30px; cursor: pointer; }
 
@@ -218,13 +263,30 @@
       <div class="sample" aria-hidden="true">
         <div class="shot"><img src="brand/hub.jpg" alt=""><span class="ring"></span></div>
         <img class="corner" src="brand/hub-corner.png" alt="">
-        <div><div class="field"><span class="label">Address</span><span class="value">217EB09D79D7</span></div><div class="field galaxy"><span class="label">Galaxy</span><span class="value">Euclid</span></div></div>
+        <div class="sample-fields"></div>
       </div>
+<script>
+const copyButton = (label, value) => `<button class="copy" data-copy="${value}" title="Copy the ${label.toLowerCase()}" aria-label="Copy the ${label.toLowerCase()}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>`;
+
+const FIELDS = [
+  { label: 'Portal address', key: 'address', copy: true },
+  { label: 'Universal address', key: 'universal_address', copy: true, none: found => found.address ? 'needs the galaxy' : 'not read' },
+  { label: 'Coordinates', key: 'coords', copy: true },
+  { label: 'Galaxy', key: 'galaxy', kind: 'galaxy' },
+];
+
+const fields = (found, { reading = false, copies = true } = {}) => FIELDS.map(({ label, key, kind = '', copy = false, none = () => 'not read' }) => found[key]
+  ? `<div class="field ${kind}"><span class="label">${label}</span>${copy && copies ? `<span class="pick"><span class="value">${found[key]}</span>${copyButton(label, found[key])}</span>` : `<span class="value">${found[key]}</span>`}</div>`
+  : `<div class="field missing ${kind}"><span class="label">${label}</span><span class="value">${reading ? 'reading…' : none(found)}</span></div>`).join('');
+
+document.querySelector('.sample-fields').innerHTML = fields({ address: '217EB09D79D7', universal_address: '00217E00B09D79D7', coords: '01D6:002F:01D6:017E', galaxy: 'Euclid' }, { copies: false });
+</script>
     </div>
     <div class="compact">Drop more screenshots anywhere, paste them, or <button class="link choose">choose files</button></div>
   </div>
   <div class="toolbar" hidden><span class="count"><span id="count"></span><button class="plain choose">Add more</button></span><span class="downloads">Download as <span class="segmented"><button data-as="txt">TXT</button><button data-as="json">JSON</button><button data-as="csv">CSV</button></span><button class="plain" id="clear">Remove all</button></span></div>
   <div id="results"></div>
+  <div id="status" class="hidden-text" role="status"></div>
   <div id="view" hidden><button class="close" aria-label="Close">×</button><img class="big" alt=""></div>
 </main>
 <footer class="foot"><span>Made by the creator of&nbsp;<a href="https://nmsalmanac.com/?ref=glyph-reader-web">No Man’s Sky Almanac</a></span><span class="sign" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12Z" fill="currentColor"/></svg></span><span class="follow">Follow<a href="https://x.com/nmsalmanac" rel="noopener" target="_blank" aria-label="NMS Almanac on X" title="NMS Almanac on X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z" fill="currentColor"/></svg></a><a href="https://bsky.app/profile/nmsalmanac.com" rel="noopener" target="_blank" aria-label="NMS Almanac on Bluesky" title="NMS Almanac on Bluesky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.202 2.857C7.954 4.922 10.913 9.11 12 11.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783 1.366 24 .213 24 3.883c0 .732-.42 6.156-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.153.327-.568 1.666-2.782 8.166-7.847 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 10.04 0 4.615 0 3.883c0-3.67 3.217-2.517 5.202-1.026" fill="currentColor"/></svg></a></span></footer>
@@ -235,25 +297,25 @@ const toolbar = document.querySelector('.toolbar');
 const view = document.getElementById('view');
 const drop = document.getElementById('drop');
 const input = document.getElementById('file');
+const status = document.getElementById('status');
 let reader;
 const ready = WebAssembly.instantiateStreaming(fetch('web.wasm')).then(({ instance }) => { reader = instance.exports; });
 
-function coords(address) {
-  const part = (from, to) => parseInt(address.slice(from, to), 16);
-  const hex = n => n.toString(16).toUpperCase().padStart(4, '0');
-  return [hex((part(9, 12) + 0x7FF) & 0xFFF), hex((part(4, 6) + 0x7F) & 0xFF), hex((part(6, 9) + 0x7FF) & 0xFFF), hex(part(1, 4))].join(':');
-}
-
-function read(bytes) {
+function put(bytes) {
   const pointer = reader.alloc(bytes.length);
   new Uint8Array(reader.memory.buffer, pointer, bytes.length).set(bytes);
-  const length = reader.read_picture(pointer, bytes.length);
-  return JSON.parse(new TextDecoder().decode(new Uint8Array(reader.memory.buffer, reader.answer(), length)));
+  return [pointer, bytes.length];
 }
 
-const field = (label, value, kind = '', none = 'not read') => value
-  ? `<div class="field ${kind}"><span class="label">${label}</span><span class="value">${value}</span></div>`
-  : `<div class="field missing ${kind}"><span class="label">${label}</span><span class="value">${none}</span></div>`;
+const putText = text => put(new TextEncoder().encode(text));
+const kept = length => new TextDecoder().decode(new Uint8Array(reader.memory.buffer, reader.answer(), length));
+const read = (name, bytes) => JSON.parse(kept(reader.read_picture(...putText(name), ...put(bytes))));
+const failed = (name, reason) => JSON.parse(kept(reader.cannot_open(...putText(name), ...putText(reason))));
+
+function cardBody(found, reading = false) {
+  const cut = (kind, area, none) => `<div class="cut ${kind}${reading ? ' waiting' : ''}">${reading || area ? '' : `<span class="not-found">${none}</span>`}</div>`;
+  return `<div class="pairs">${cut('glyph-cut', found.glyphs_area, 'No glyphs found')}${cut('galaxy-cut', found.galaxy_area, 'No galaxy name found')}<div class="data">${fields(found, { reading })}</div></div>`;
+}
 
 const glyphRow = address => `<div class="glyphs">${[...address].map(d => `<img src="glyphs/font_${d}.png" alt="${d}" title="${d}">`).join('')}</div>`;
 
@@ -287,48 +349,35 @@ function newCard(file) {
   card.className = 'result';
   card.order = cardsMade++;
   const url = URL.createObjectURL(file);
-  card.innerHTML = `<img class="shot" src="${url}" alt="" title="${file.name}" decoding="async"><div class="body"><div class="pairs">
-    <div class="cut glyph-cut waiting"></div>
-    <div class="cut galaxy-cut waiting"></div>
-    <div class="data">
-      <div class="fields">${field('Address', null, '', 'reading…')}${field('Coordinates', null, '', 'reading…')}</div>
-      <div class="fields gal">${field('Galaxy', null, 'galaxy', 'reading…')}</div>
-    </div>
-  </div></div><button class="remove" title="Remove this picture" aria-label="Remove this picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`;
+  card.innerHTML = `<img class="shot" src="${url}" alt="" decoding="async"><div class="body">${cardBody({}, true)}</div><button class="remove" title="Remove this picture" aria-label="Remove this picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`;
+  card.querySelector('.shot').title = file.name;
   card.querySelector('.shot').onclick = () => zoom(url);
   card.querySelector('.remove').onclick = () => { URL.revokeObjectURL(url); card.remove(); recount(); };
   return card;
 }
 
 async function fill(card, file) {
-  await ready;
+  try { await ready; } catch { return cannotOpen(card, 'the reader did not load', file.name); }
   if (!card.isConnected) return;
-  const found = read(new Uint8Array(await file.arrayBuffer()));
-  card.reading = { found, name: file.name };
+  const found = read(file.name, new Uint8Array(await file.arrayBuffer()));
+  card.reading = found;
   const shot = card.querySelector('.shot');
   if (found.error) return cannotOpen(card, found.error, file.name);
-  await shot.decode();
+  try { await shot.decode(); } catch { return cannotOpen(card, 'the browser cannot show it', file.name); }
   render(card, shot, found);
 }
 
 function cannotOpen(card, reason, name) {
   card.querySelector('.shot').style.visibility = 'hidden';
-  card.querySelector('.body').innerHTML = `<div><div>Cannot open this picture</div><div class="note">${reason} · ${name}</div></div>`;
+  card.querySelector('.body').innerHTML = '<div><div>Cannot open this picture</div><div class="note"></div></div>';
+  card.querySelector('.note').textContent = `${reason} · ${name}`;
 }
 
 function render(card, shot, found) {
   const body = card.querySelector('.body');
-  body.innerHTML = `<div class="pairs">
-    <div class="cut glyph-cut">${found.glyphs_area ? '' : '<span class="not-found">No glyphs found</span>'}</div>
-    <div class="cut galaxy-cut">${found.galaxy_area ? '' : '<span class="not-found">No galaxy name found</span>'}</div>
-    <div class="data">
-      <div class="fields">${field('Address', found.address)}${field('Coordinates', found.address && coords(found.address))}</div>
-      <div class="fields gal">${field('Galaxy', found.galaxy, 'galaxy')}</div>
-    </div>
-  </div>`;
+  body.innerHTML = cardBody(found);
   const glyphCut = body.querySelector('.glyph-cut');
   const galaxyCut = body.querySelector('.galaxy-cut');
-  const data = body.querySelector('.data');
   if (found.glyphs_area) glyphCut.append(crop(shot, found.glyphs_area, 0.08, 0.12));
   if (found.address) glyphCut.insertAdjacentHTML('beforeend', glyphRow(found.address));
   else if (found.glyphs_area) glyphCut.insertAdjacentHTML('beforeend', '<span class="not-found">Glyphs found, but not read surely enough</span>');
@@ -336,30 +385,20 @@ function render(card, shot, found) {
   if (found.address && found.galaxy) {
     const planet = `https://nmsalmanac.com/planet/${found.galaxy.toLowerCase().replace(/[^a-z0-9]+/g, '-')}/${found.address}?ref=glyph-reader-web`;
     galaxyCut.insertAdjacentHTML('beforeend', `<a class="almanac" href="${planet}" target="_blank" rel="noopener" title="This planet on NMS Almanac">Planet details</a>`);
-    data.insertAdjacentHTML('beforeend', `<div class="field almanac-row"><span class="label">Planet</span><a class="value" href="${planet}" target="_blank" rel="noopener" title="This planet on NMS Almanac">View details</a></div>`);
-  } else {
-    data.insertAdjacentHTML('beforeend', '<div class="field missing almanac-row"><span class="label">Planet</span><span class="value">not available</span></div>');
   }
 }
 
-const formats = {
-  txt: { type: 'text/plain', extension: 'txt', line: ({ found, name }) => `${name}: ` + (found.error ? `cannot open (${found.error})`
-    : found.address ? [found.address, coords(found.address), found.galaxy].filter(Boolean).join(' ')
-    : found.galaxy ? `no address, ${found.galaxy}` : 'no address') },
-  json: { type: 'application/x-ndjson', extension: 'jsonl', line: ({ found, name }) => JSON.stringify(found.error ? { file: name, error: found.error }
-    : { file: name, address: found.address, coords: found.address ? coords(found.address) : null, galaxy: found.galaxy, galaxy_number: found.galaxy_number }) },
-  csv: { type: 'text/csv', extension: 'csv', header: 'file,address,coords,galaxy,galaxy_number,error', line: ({ found, name }) =>
-    [name, found.address, found.address && coords(found.address), found.galaxy, found.galaxy_number, found.error]
-      .map(v => v == null ? '' : String(v)).map(v => /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(',') },
-};
+const saved = { txt: { type: 'text/plain', extension: 'txt' }, json: { type: 'application/x-ndjson', extension: 'jsonl' }, csv: { type: 'text/csv', extension: 'csv' } };
 
-document.querySelectorAll('[data-as]').forEach(button => button.onclick = () => {
-  const format = formats[button.dataset.as];
-  const lines = [...results.children].sort((a, b) => a.order - b.order).filter(card => card.reading).map(card => format.line(card.reading));
-  const text = [...(format.header ? [format.header] : []), ...lines].join('\n') + '\n';
+document.querySelectorAll('[data-as]').forEach(button => button.onclick = async () => {
+  try { await ready; } catch { return; }
+  const kind = button.dataset.as;
+  const lines = [...results.children].sort((a, b) => a.order - b.order).filter(card => card.reading).map(card => card.reading.lines[kind]);
+  const header = kind === 'csv' ? [kept(reader.csv_header())] : [];
+  const text = [...header, ...lines].join('\n') + '\n';
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([text], { type: format.type }));
-  link.download = `glyphs.${format.extension}`;
+  link.href = URL.createObjectURL(new Blob([text], { type: saved[kind].type }));
+  link.download = `glyphs.${saved[kind].extension}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
@@ -372,9 +411,26 @@ function take(files) {
   const cards = pictures.map(newCard);
   results.prepend(...cards);
   recount();
-  cards.forEach((card, i) => { queue = queue.then(() => new Promise(r => setTimeout(r))).then(() => fill(card, pictures[i]).catch(() => { const error = 'the browser cannot show it'; card.reading = { found: { error }, name: pictures[i].name }; cannotOpen(card, error, pictures[i].name); })); });
+  cards.forEach((card, i) => { queue = queue.then(() => new Promise(r => setTimeout(r))).then(() => fill(card, pictures[i]).catch(() => { const error = 'it could not be read'; card.reading ??= reader && failed(pictures[i].name, error); cannotOpen(card, error, pictures[i].name); })); });
 }
 
+function flash(button, state) {
+  clearTimeout(button.timer);
+  button.classList.remove('done', 'failed');
+  button.classList.add(state);
+  button.timer = setTimeout(() => button.classList.remove(state), 1200);
+}
+
+results.onclick = e => {
+  const button = e.target.closest('.copy');
+  if (!button) return;
+  const written = navigator.clipboard ? navigator.clipboard.writeText(button.dataset.copy) : Promise.reject();
+  written.then(() => { flash(button, 'done'); status.textContent = 'Copied'; }, () => {
+    getSelection().selectAllChildren(button.previousElementSibling);
+    flash(button, 'failed');
+    status.textContent = 'Selected, press Ctrl+C to copy';
+  });
+};
 view.onclick = () => { view.hidden = true; };
 document.onkeydown = e => { if (e.key === 'Escape') view.hidden = true; };
 document.getElementById('clear').onclick = () => { results.querySelectorAll('.remove').forEach(b => b.click()); };

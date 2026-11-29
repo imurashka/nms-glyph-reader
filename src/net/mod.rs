@@ -100,13 +100,8 @@ pub fn softmax(logits: &[f32]) -> Vec<f32> {
 
 static NET: OnceLock<Net> = OnceLock::new();
 
-pub fn net() -> &'static Net {
+pub fn embedded() -> &'static Net {
     NET.get_or_init(|| Net::from_bytes(GLYPHS_MODEL).unwrap())
-}
-
-#[cfg(feature = "train")]
-pub fn use_net(net: Net) {
-    assert!(NET.set(net).is_ok(), "a glyph model is already in use");
 }
 
 #[cfg(test)]
@@ -115,7 +110,7 @@ mod tests {
 
     #[test]
     fn the_embedded_model_maps_a_cell_to_sixteen_digits_and_not_a_glyph() {
-        let sizes: Vec<(usize, usize)> = net()
+        let sizes: Vec<(usize, usize)> = embedded()
             .layers
             .iter()
             .map(|l| (l.inputs, l.biases.len()))
