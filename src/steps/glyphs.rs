@@ -6,7 +6,7 @@ use image::RgbImage;
 use super::address;
 use super::rows::{self, GLYPHS, Row};
 use super::shapes::{self, Layer};
-use crate::net::{self, cell};
+use crate::net::{self, Net, cell};
 use crate::picture::{Mask, Rect};
 
 const SURELY_NOT_A_GLYPH: f32 = 0.99;
@@ -49,19 +49,19 @@ fn likeliest(probabilities: &[f32]) -> usize {
         .unwrap()
 }
 
-pub fn read(picture: &RgbImage, layers: &[Layer], rows: &[Vec<Row>]) -> Option<Glyphs> {
-    let mut candidates = read_rows(layers, rows);
+pub fn read(picture: &RgbImage, layers: &[Layer], rows: &[Vec<Row>], net: &Net) -> Option<Glyphs> {
+    let mut candidates = read_rows(layers, rows, net);
     let glyphs = voted(&candidates);
     if glyphs.as_ref().is_some_and(address::accepted) {
         return glyphs;
     }
     let local = shapes::cut(picture, &shapes::LOCAL);
     let local_rows = rows::find(&local);
-    candidates.extend(read_rows(&local, &local_rows));
+    candidates.extend(read_rows(&local, &local_rows, net));
     better(glyphs, voted(&candidates))
 }
 
-fn read_rows<'a>(layers: &'a [Layer], rows: &'a [Vec<Row>]) -> Vec<Candidate<'a>> {
+fn read_rows<'a>(layers: &'a [Layer], rows: &'a [Vec<Row>], net: &Net) -> Vec<Candidate<'a>> {
     let mut candidates = Vec::new();
     for (layer, rows) in layers.iter().zip(rows) {
         let mut read: HashMap<Rect, Option<Vec<f32>>> = HashMap::new();
@@ -71,7 +71,7 @@ fn read_rows<'a>(layers: &'a [Layer], rows: &'a [Vec<Row>]) -> Vec<Candidate<'a>
                 .iter()
                 .map(|cell| {
                     read.entry(*cell)
-                        .or_insert_with(|| cell::probabilities(&layer.mask.crop(cell)))
+                        .or_insert_with(|| cell::probabilities(&layer.mask.crop(cell), net))
                         .clone()
                         .filter(|p| p[net::NOT_GLYPH] < SURELY_NOT_A_GLYPH)
                 })

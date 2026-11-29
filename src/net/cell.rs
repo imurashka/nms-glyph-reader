@@ -1,3 +1,4 @@
+use super::Net;
 use crate::picture::{Mask, resize};
 
 pub const SIDE: usize = 32;
@@ -71,8 +72,8 @@ pub fn normalise(cell: &Mask) -> Option<Vec<f32>> {
     Some(v)
 }
 
-pub fn probabilities(cell: &Mask) -> Option<Vec<f32>> {
-    normalise(cell).map(|v| super::net().probabilities(&v))
+pub fn probabilities(cell: &Mask, net: &Net) -> Option<Vec<f32>> {
+    normalise(cell).map(|v| net.probabilities(&v))
 }
 
 #[cfg(test)]
@@ -92,7 +93,7 @@ mod tests {
                 pixels: glyph.pixels().map(|p| p.0[0] > 127).collect(),
                 width: glyph.width() as usize,
             };
-            let p = probabilities(&cell).unwrap();
+            let p = probabilities(&cell, crate::net::embedded()).unwrap();
             assert!(p[i] > 0.99, "font_{}: {p:?}", *d as char);
         }
     }

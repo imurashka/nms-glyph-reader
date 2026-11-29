@@ -2,21 +2,20 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use nms_glyph_reader::Reading;
-use nms_glyph_reader::train::use_net;
+use nms_glyph_reader::train::{embedded, read_with};
 
 use crate::each;
 use crate::list::{self, Picture};
 use crate::net::{Net, Training};
 
 pub fn run(list: &Path, model: Option<&Path>) {
-    if let Some(model) = model {
-        use_net(Net::load(model));
-    }
+    let loaded = model.map(Net::load);
+    let net = loaded.as_ref().unwrap_or_else(|| embedded());
     let pictures = list::read(list);
     let reads = each(&pictures, |p| {
         std::fs::read(&p.path)
             .ok()
-            .and_then(|bytes| nms_glyph_reader::read(&bytes).ok())
+            .and_then(|bytes| read_with(&bytes, net).ok())
     });
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for (picture, read) in pictures.iter().zip(&reads) {

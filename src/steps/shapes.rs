@@ -13,7 +13,7 @@ pub const LEVELS: [Ink; 3] = [Ink::Above(210), Ink::Above(170), Ink::Above(130)]
 pub const LOCAL: [Ink; 2] = [Ink::Lighter, Ink::Darker];
 pub const ALL: [Ink; 5] = [LEVELS[0], LEVELS[1], LEVELS[2], LOCAL[0], LOCAL[1]];
 
-pub const MOST_SHAPES: usize = 19_999;
+const MOST_SHAPES: usize = 19_999;
 const SMALLEST_PICTURE: u32 = 200;
 const LOCAL_CONTRAST: i32 = 40;
 const CHANNELS: i32 = 3;
@@ -32,26 +32,33 @@ pub fn cut(picture: &RgbImage, inks: &[Ink]) -> Vec<Layer> {
         return Vec::new();
     }
     let shrunk = decode::shrunk(picture);
+    std::iter::once(picture)
+        .chain(shrunk.as_ref())
+        .flat_map(|view| {
+            let scale = f64::from(picture.width()) / f64::from(view.width());
+            cut_view(view, scale, inks)
+        })
+        .collect()
+}
+
+pub fn cut_view(view: &RgbImage, scale: f64, inks: &[Ink]) -> Vec<Layer> {
+    let darkest = darkest_channel(view);
     let mut layers = Vec::new();
-    for view in std::iter::once(picture).chain(shrunk.as_ref()) {
-        let scale = f64::from(picture.width()) / f64::from(view.width());
-        let darkest = darkest_channel(view);
-        for &ink in inks {
-            let mask = mask(view, &darkest, ink);
-            if let Some(shapes) = find(&mask, MOST_SHAPES) {
-                layers.push(Layer {
-                    ink,
-                    scale,
-                    mask,
-                    shapes,
-                });
-            }
+    for &ink in inks {
+        let mask = mask(view, &darkest, ink);
+        if let Some(shapes) = find(&mask) {
+            layers.push(Layer {
+                ink,
+                scale,
+                mask,
+                shapes,
+            });
         }
     }
     layers
 }
 
-pub fn mask(picture: &RgbImage, darkest: &[u8], ink: Ink) -> Mask {
+fn mask(picture: &RgbImage, darkest: &[u8], ink: Ink) -> Mask {
     let pixels = match ink {
         Ink::Above(level) => above(darkest, level),
         Ink::Lighter => standing_out(picture, 1),
@@ -63,7 +70,7 @@ pub fn mask(picture: &RgbImage, darkest: &[u8], ink: Ink) -> Mask {
     }
 }
 
-pub fn darkest_channel(picture: &RgbImage) -> Vec<u8> {
+fn darkest_channel(picture: &RgbImage) -> Vec<u8> {
     let raw = picture.as_raw();
     let mut out = vec![0u8; raw.len() / 3];
     let mut i = 0;
@@ -215,7 +222,7 @@ fn joined_runs(mask: &Mask) -> (Vec<Run>, Vec<u32>) {
     (runs, parent)
 }
 
-pub fn find(mask: &Mask, most: usize) -> Option<Vec<Rect>> {
+fn find(mask: &Mask) -> Option<Vec<Rect>> {
     let (runs, mut parent) = joined_runs(mask);
     let mut shape_of = vec![u32::MAX; runs.len()];
     let mut shapes: Vec<Rect> = Vec::new();
@@ -225,7 +232,7 @@ pub fn find(mask: &Mask, most: usize) -> Option<Vec<Rect>> {
         let (y, first, last) = (run.y as i32, run.first as i32, run.last as i32);
         let root = root(&mut parent, i as u32) as usize;
         if shape_of[root] == u32::MAX {
-            if shapes.len() == most {
+            if shapes.len() == MOST_SHAPES {
                 return None;
             }
             shape_of[root] = shapes.len() as u32;
@@ -320,7 +327,7 @@ mod tests {
     #[test]
     fn pixels_touching_at_a_corner_are_one_shape() {
         let mask = drawn(&["...#....", "#...#...", ".#...#..", "......#."]);
-        let found = find(&mask, MOST_SHAPES).unwrap();
+        let found = find(&mask).unwrap();
         assert_eq!(found, vec![rect(3, 0, 7, 4), rect(0, 1, 2, 3)]);
     }
 
@@ -341,7 +348,7 @@ mod tests {
                     pixels,
                     width: size.0,
                 };
-                let mut found = find(&mask, MOST_SHAPES).unwrap();
+                let mut found = find(&mask).unwrap();
                 let mut expected = flooded(&mask);
                 found.sort();
                 expected.sort();
@@ -352,8 +359,11 @@ mod tests {
 
     #[test]
     fn too_many_shapes_give_none() {
-        let mask = drawn(&["#.#.#.#"]);
-        assert!(find(&mask, 4).is_some());
-        assert!(find(&mask, 3).is_none());
+        let dots = |count: usize| Mask {
+            pixels: (0..2 * count).map(|x| x % 2 == 0).collect(),
+            width: 2 * count,
+        };
+        assert_eq!(find(&dots(MOST_SHAPES)).unwrap().len(), MOST_SHAPES);
+        assert!(find(&dots(MOST_SHAPES + 1)).is_none());
     }
 }

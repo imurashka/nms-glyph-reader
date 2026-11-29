@@ -1,11 +1,14 @@
 use std::sync::Mutex;
 
-use nms_glyph_reader::{Area, GALAXIES};
+use nms_glyph_reader::{Area, Reading};
+
+#[path = "../../src/answer.rs"]
+mod answer;
 
 static ANSWER: Mutex<String> = Mutex::new(String::new());
 
-/// Reserves `len` bytes in the module's memory for the page to copy a picture file into,
-/// and returns where they start. [`read_picture`] takes them back.
+/// Reserves `len` bytes in the module's memory for the page to copy a file name or a picture
+/// file into, and returns where they start. [`read_picture`] and [`cannot_open`] take them back.
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {
     let mut bytes = Vec::<u8>::with_capacity(len);
@@ -14,43 +17,91 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
     pointer
 }
 
-/// Reads the picture file at `pointer` and keeps the reading as one line of JSON, which
-/// [`answer`] points at; returns the line's length in bytes.
+/// Reads the picture file at `pointer` named by the UTF-8 text at `name`, and keeps one line of
+/// JSON, which [`answer()`] points at: the picture's TXT, JSON and CSV lines and the values its
+/// card shows. Returns the line's length in bytes.
 ///
 /// # Safety
 ///
-/// `pointer` and `len` must come from one call of [`alloc`] whose bytes the page has
+/// Each pointer and its length must come from one call of [`alloc`] whose bytes the page has
 /// filled, and are not used again.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn read_picture(pointer: *mut u8, len: usize) -> usize {
+pub unsafe extern "C" fn read_picture(
+    name: *mut u8,
+    name_len: usize,
+    pointer: *mut u8,
+    len: usize,
+) -> usize {
+    let name = unsafe { string_at(name, name_len) };
     let bytes = unsafe { Vec::from_raw_parts(pointer, len, len) };
-    let mut stored = ANSWER.lock().unwrap();
-    *stored = match nms_glyph_reader::read(&bytes) {
-        Ok(reading) => format!(
-            "{{\"address\":{},\"galaxy\":{},\"galaxy_number\":{},\"glyphs_area\":{},\"galaxy_area\":{}}}",
-            quoted(reading.address.as_deref()),
-            quoted(reading.galaxy.as_deref()),
-            reading
-                .galaxy
-                .as_deref()
-                .and_then(|galaxy| GALAXIES.iter().position(|name| *name == galaxy))
-                .map_or("null".to_owned(), |index| (index + 1).to_string()),
-            box_of(reading.glyphs_area),
-            box_of(reading.galaxy_area)
-        ),
-        Err(error) => format!("{{\"error\":\"{error}\"}}"),
-    };
-    stored.len()
+    keep(card(
+        &name,
+        nms_glyph_reader::read(&bytes).map_err(|error| error.to_string()),
+    ))
 }
 
-/// Where the line of JSON the last [`read_picture`] kept starts.
+/// Keeps the line of JSON, as [`read_picture`] does, for a picture named by the UTF-8 text at
+/// `name` that the page could not open for the reason at `reason`.
+///
+/// # Safety
+///
+/// As for [`read_picture`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cannot_open(
+    name: *mut u8,
+    name_len: usize,
+    reason: *mut u8,
+    reason_len: usize,
+) -> usize {
+    let name = unsafe { string_at(name, name_len) };
+    let reason = unsafe { string_at(reason, reason_len) };
+    keep(card(&name, Err(reason)))
+}
+
+/// Keeps the CSV header line, which [`answer()`] points at; returns its length in bytes.
+#[unsafe(no_mangle)]
+pub extern "C" fn csv_header() -> usize {
+    keep(answer::CSV_HEADER.to_owned())
+}
+
+/// Where the text the last call kept starts.
 #[unsafe(no_mangle)]
 pub extern "C" fn answer() -> *const u8 {
     ANSWER.lock().unwrap().as_ptr()
 }
 
-fn quoted(value: Option<&str>) -> String {
-    value.map_or("null".to_owned(), |text| format!("\"{text}\""))
+unsafe fn string_at(pointer: *mut u8, len: usize) -> String {
+    String::from_utf8_lossy(&unsafe { Vec::from_raw_parts(pointer, len, len) }).into_owned()
+}
+
+fn keep(text: String) -> usize {
+    let mut stored = ANSWER.lock().unwrap();
+    *stored = text;
+    stored.len()
+}
+
+fn card(name: &str, reading: Result<Reading, String>) -> String {
+    let values = match &reading {
+        Ok(found) => {
+            let address = found.address.as_deref();
+            format!(
+                "\"address\":{},\"universal_address\":{},\"coords\":{},\"galaxy\":{},\"glyphs_area\":{},\"galaxy_area\":{}",
+                answer::json_or_null(address),
+                answer::json_or_null(found.universal_address().as_deref()),
+                answer::json_or_null(address.map(answer::coords).as_deref()),
+                answer::json_or_null(found.galaxy.as_deref()),
+                box_of(found.glyphs_area),
+                box_of(found.galaxy_area)
+            )
+        }
+        Err(error) => format!("\"error\":{}", answer::json_string(error)),
+    };
+    format!(
+        "{{\"lines\":{{\"txt\":{},\"json\":{},\"csv\":{}}},{values}}}",
+        answer::json_string(&answer::text(name, &reading, true)),
+        answer::json_string(&answer::json(name, &reading)),
+        answer::json_string(&answer::csv(name, &reading)),
+    )
 }
 
 fn box_of(area: Option<Area>) -> String {

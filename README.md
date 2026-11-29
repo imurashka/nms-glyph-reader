@@ -12,14 +12,14 @@ It is part of the tools I use for [NMS Almanac](https://nmsalmanac.com/?ref=gith
 
 ```text
 > nms-glyph-reader screenshot.jpg
-217EB09D79D7 01D6:002F:01D6:017E Euclid
+217EB09D79D7 01D6:002F:01D6:017E 00217E00B09D79D7 Euclid
 ```
 
 ## Usage
 
 ### Web
 
-Open [the Glyph Reader page](https://imurashka.github.io/nms-glyph-reader/) in any browser, on a computer or a phone, and drop or paste screenshots on it. The reader runs in the page, so the pictures are not uploaded anywhere. Each one shows the glyph row and the galaxy name it found next to what it read, and the list downloads as TXT, JSON or CSV in the formats below. Each release deploys the page built from it. The page is in `web/`; `sh web/build.sh` builds it into `web/site`.
+Open [the Glyph Reader page](https://imurashka.github.io/nms-glyph-reader/) in any browser, on a computer or a phone, and drop or paste screenshots on it. The reader runs in the page, so the pictures are not uploaded anywhere. Each one shows the glyph row and the galaxy name it found next to what it read, with buttons to copy the addresses and coordinates, and the list downloads as TXT, JSON or CSV in the formats below. Each release deploys the page built from it. The page is in `web/`; `sh web/build.sh` builds it into `web/site`.
 
 ### Command line
 
@@ -59,19 +59,19 @@ chmod +x nms-glyph-reader-linux
 
 </details>
 
-The app prints one line per picture: the address, its galactic coordinates (`XXXX:YYYY:ZZZZ:SSSS`, as the signal booster shows them) and the galaxy. With more than one picture, each line starts with the picture's path:
+The app prints one line per picture: the address, its galactic coordinates (`XXXX:YYYY:ZZZZ:SSSS`, as the signal booster shows them), its universal address and the galaxy. The universal address is the 16 hex digits the game and save files use for a place: the address with two zeros in front and the galaxy's index, counted from 0, after the planet and system digits. With more than one picture, each line starts with the picture's path:
 
 ```text
 > nms-glyph-reader 14.jpg 28.jpg 13.jpg
-14.jpg: 217EB09D79D7 01D6:002F:01D6:017E Euclid
+14.jpg: 217EB09D79D7 01D6:002F:01D6:017E 00217E00B09D79D7 Euclid
 28.jpg: 14070E45A7B3 0FB2:008D:0C59:0407
 13.jpg: no address
 ```
 
 | Answer | Meaning |
 |---|---|
-| `217EB09D79D7 01D6:002F:01D6:017E Euclid` | the address, its coordinates and the galaxy |
-| `217EB09D79D7 01D6:002F:01D6:017E` | the address and its coordinates; no galaxy name was read |
+| `217EB09D79D7 01D6:002F:01D6:017E 00217E00B09D79D7 Euclid` | the address, its coordinates, its universal address and the galaxy |
+| `217EB09D79D7 01D6:002F:01D6:017E` | the address and its coordinates; no galaxy name was read, so there is no universal address |
 | `no address, Euclid` | the galaxy; glyphs were found, but the reader is not sure enough of them, or they are not an address the game can open |
 | `no address` | neither |
 | `cannot open (...)` | the file cannot be read, is not a supported picture, or is over 50 megapixels; the reason is in the brackets |
@@ -80,8 +80,8 @@ The app prints one line per picture: the address, its galactic coordinates (`XXX
 
 ```text
 > nms-glyph-reader -f json 14.jpg 13.jpg none.jpg
-{"file":"14.jpg","address":"217EB09D79D7","coords":"01D6:002F:01D6:017E","galaxy":"Euclid","galaxy_number":1}
-{"file":"13.jpg","address":null,"coords":null,"galaxy":null,"galaxy_number":null}
+{"file":"14.jpg","address":"217EB09D79D7","coords":"01D6:002F:01D6:017E","galaxy":"Euclid","galaxy_number":1,"universal_address":"00217E00B09D79D7"}
+{"file":"13.jpg","address":null,"coords":null,"galaxy":null,"galaxy_number":null,"universal_address":null}
 {"file":"none.jpg","error":"file not found"}
 ```
 
@@ -89,10 +89,10 @@ The app prints one line per picture: the address, its galactic coordinates (`XXX
 
 ```text
 > nms-glyph-reader -f csv 14.jpg 28.jpg none.jpg
-file,address,coords,galaxy,galaxy_number,error
-14.jpg,217EB09D79D7,01D6:002F:01D6:017E,Euclid,1,
-28.jpg,14070E45A7B3,0FB2:008D:0C59:0407,,,
-none.jpg,,,,,file not found
+file,address,coords,galaxy,galaxy_number,error,universal_address
+14.jpg,217EB09D79D7,01D6:002F:01D6:017E,Euclid,1,,00217E00B09D79D7
+28.jpg,14070E45A7B3,0FB2:008D:0C59:0407,,,,
+none.jpg,,,,,file not found,
 ```
 
 The exit code is 0 when every picture gave an address, 1 when some picture gave none, and 2 when some file could not be opened.
@@ -132,11 +132,13 @@ Tested on screenshots from Reddit posts:
 
 Most of the 2025-2026 screenshots were also used for training. None of the 2017-2024 screenshots were.
 
+Of the 9,727 screenshots that show the photo mode's galaxy line, the galaxy was given on 9,696 and was never wrong.
+
 ## How it works
 
-Five steps: cut the screenshot into shapes, find the twelve shapes that are the glyphs, read each glyph, read the galaxy name under them, check the address. `read` in [lib.rs](src/lib.rs) runs them in this order, and each step is one file in [src/steps](src/steps): `shapes.rs`, `rows.rs`, `glyphs.rs`, `galaxy/` and `address.rs`. Decoding and resizing the picture are in [src/picture](src/picture), the net in [src/net](src/net).
+Five steps: cut the screenshot into shapes, find the twelve shapes that are the glyphs, read each glyph, read the galaxy name under them, check the address. [lib.rs](src/lib.rs) runs them in this order, and each step is one file in [src/steps](src/steps): `shapes.rs`, `rows.rs`, `glyphs.rs`, `galaxy/` and `address.rs`. Decoding and resizing the picture are in [src/picture](src/picture), the net in [src/net](src/net).
 
-**1. Cut into shapes.** A screenshot wider than 1920 pixels is also shrunk to 1920, and both sizes go through steps 1 to 3. Ink is every pixel brighter than a brightness level. There are three levels, and the reader cuts the screenshot once for each level. Touching ink pixels make a shape. This screenshot has 804 shapes at the middle level.
+**1. Cut into shapes.** Ink is every pixel brighter than a brightness level. There are three levels, and the reader cuts the screenshot once for each level. Touching ink pixels make a shape. This screenshot has 804 shapes at the middle level.
 
 <img src="images/shapes.png" alt="The screenshot as ink, every shape in a box, the twelve glyphs in orange">
 

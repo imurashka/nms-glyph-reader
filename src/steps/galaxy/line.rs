@@ -22,7 +22,7 @@ const WORD_START: f32 = 0.15;
 pub struct Line {
     pixels: Vec<f32>,
     width: usize,
-    text_height: usize,
+    name_height: usize,
     sums: Vec<f64>,
     squares: Vec<f64>,
     left: f64,
@@ -72,7 +72,7 @@ fn ink(grey: &[u8]) -> Vec<f32> {
 }
 
 impl Line {
-    pub fn under(picture: &RgbImage, strip: &Rect, text_height: usize) -> Option<Line> {
+    pub fn under(picture: &RgbImage, strip: &Rect, name_height: usize) -> Option<Line> {
         let [left, right, bottom] = [strip.left, strip.right, strip.bottom].map(f64::from);
         let scale = (right - left) / STRIP_WIDTH;
         if right - left < NARROWEST_STRIP || left < LEAST_LEFT_OF_STRIP * scale {
@@ -80,7 +80,7 @@ impl Line {
         }
         let x0 = (left - LEFT_OF_STRIP as f64 * scale).round() as i64;
         let y0 = (bottom - ABOVE_STRIP_BOTTOM as f64 * scale).round() as i64;
-        let height = TEXT_ROWS - 1 + text_height;
+        let height = TEXT_ROWS - 1 + name_height;
         let in_picture = GrayImage::from_fn(
             (WIDTH as f64 * scale).round().max(1.0) as u32,
             (height as f64 * scale).round().max(1.0) as u32,
@@ -103,7 +103,7 @@ impl Line {
             left: x0 as f64,
             top: y0 as f64,
             scale,
-            ..Line::new(pixels, WIDTH, text_height)
+            ..Line::new(pixels, WIDTH, name_height)
         })
     }
 
@@ -113,11 +113,11 @@ impl Line {
             left: at(self.left, found.x),
             top: at(self.top, found.y),
             right: at(self.left, found.x + found.width),
-            bottom: at(self.top, found.y + self.text_height),
+            bottom: at(self.top, found.y + self.name_height),
         }
     }
 
-    fn new(pixels: Vec<f32>, width: usize, text_height: usize) -> Line {
+    fn new(pixels: Vec<f32>, width: usize, name_height: usize) -> Line {
         let height = pixels.len() / width;
         let mut sums = vec![0.0; (width + 1) * (height + 1)];
         let mut squares = sums.clone();
@@ -135,7 +135,7 @@ impl Line {
         Line {
             pixels,
             width,
-            text_height,
+            name_height,
             sums,
             squares,
             left: 0.0,
@@ -157,11 +157,11 @@ impl Line {
                     * 0.25;
             }
         }
-        Line::new(out, w, self.text_height / 2)
+        Line::new(out, w, self.name_height / 2)
     }
 
     pub fn rows(&self) -> usize {
-        self.pixels.len() / self.width - self.text_height + 1
+        self.pixels.len() / self.width - self.name_height + 1
     }
 
     pub fn columns(&self, drawn: &Drawn) -> usize {
@@ -170,7 +170,7 @@ impl Line {
 
     fn window(&self, y: usize, x: usize, width: usize) -> (f32, f32) {
         let line = self.width + 1;
-        let (top, bottom) = (y * line, (y + self.text_height) * line);
+        let (top, bottom) = (y * line, (y + self.name_height) * line);
         let inside = |table: &[f64]| {
             table[bottom + x + width] - table[bottom + x] - table[top + x + width] + table[top + x]
         };
@@ -178,7 +178,7 @@ impl Line {
     }
 
     fn likeness(&self, drawn: &Drawn, y: usize, x: usize) -> f32 {
-        let n = (self.text_height * drawn.width) as f32;
+        let n = (self.name_height * drawn.width) as f32;
         let (sum, squares) = self.window(y, x, drawn.width);
         let spread = squares - sum * sum / n;
         let drawn_spread = drawn.squares - drawn.sum * drawn.sum / n;
@@ -186,7 +186,7 @@ impl Line {
             return 0.0;
         }
         let mut product = 0.0;
-        for line in 0..self.text_height {
+        for line in 0..self.name_height {
             let at = (y + line) * self.width + x;
             product += dot::product(
                 &self.pixels[at..at + drawn.width],

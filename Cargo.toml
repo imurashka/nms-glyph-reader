@@ -15,7 +15,7 @@ include = ["src/**", "tests/font/**", "tests/area.json", "README.md", "LICENSE"]
 members = ["trainer", "web"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"

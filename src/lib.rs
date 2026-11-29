@@ -7,6 +7,7 @@ mod steps;
 #[doc(hidden)]
 pub mod train;
 
+use net::Net;
 use picture::decode;
 use steps::{address, galaxy, glyphs, rows, shapes};
 
@@ -26,6 +27,34 @@ pub struct Reading {
     pub glyphs_area: Option<Area>,
     /// Where the galaxy name is in the picture. Given with [`Reading::galaxy`].
     pub galaxy_area: Option<Area>,
+}
+
+impl Reading {
+    /// The universal address: the 16 hex digits the game and save files use for a
+    /// place, such as `00217E00B09D79D7`. It is the portal address with two zeros in
+    /// front and the galaxy's 0-based index after the planet and system digits.
+    /// `None` unless both the address and the galaxy were read.
+    #[must_use]
+    pub fn universal_address(&self) -> Option<String> {
+        let address = self.address.as_deref()?;
+        let index = self.galaxy_number()? - 1;
+        Some(format!(
+            "00{}{index:02X}{}",
+            address.get(..4)?,
+            address.get(4..)?
+        ))
+    }
+
+    /// The galaxy's number as the game counts it, from 1 for `Euclid` to 256.
+    /// `None` when no galaxy was read.
+    #[must_use]
+    pub fn galaxy_number(&self) -> Option<usize> {
+        let galaxy = self.galaxy.as_deref()?;
+        GALAXIES
+            .iter()
+            .position(|name| *name == galaxy)
+            .map(|index| index + 1)
+    }
 }
 
 /// A rectangle in the picture, in pixels from its top left corner, after the
@@ -99,15 +128,13 @@ pub const GALAXIES: [&str; 256] = steps::galaxy::NAMES;
 /// picture or the picture cannot be decoded, and [`Error::TooLarge`] when it has
 /// more than 50 million pixels.
 pub fn read(bytes: &[u8]) -> Result<Reading, Error> {
+    read_with(bytes, net::embedded())
+}
+
+/// [`read`] with the glyphs read by `net`.
+fn read_with(bytes: &[u8], net: &Net) -> Result<Reading, Error> {
     let picture = decode::picture(bytes)?;
-    // Step 1: cut the picture into shapes, at three brightness levels.
-    let layers = shapes::cut(&picture, &shapes::LEVELS);
-    // Step 2: find candidate rows of twelve shapes in every layer.
-    let rows = rows::find(&layers);
-    // Step 3: read each glyph, drop rows that are not glyphs, pick the best row.
-    // When that row fails the check of step 5, steps 1 and 2 run again inside step 3,
-    // for ink lighter or darker than what is around it.
-    let Some(glyphs) = glyphs::read(&picture, &layers, &rows) else {
+    let Some(glyphs) = find_glyphs(&picture, net) else {
         return Ok(Reading::default());
     };
     // Step 4: read the galaxy from the line under the glyphs.
@@ -120,6 +147,18 @@ pub fn read(bytes: &[u8]) -> Result<Reading, Error> {
         glyphs_area: Some(Area::inside(&glyphs.strip, &picture)),
         galaxy_area: galaxy.map(|(_, area)| Area::inside(&area, &picture)),
     })
+}
+
+/// Steps 1 to 3 of [`read`]: the best row of glyphs on the picture, read by `net`.
+fn find_glyphs(picture: &image::RgbImage, net: &Net) -> Option<glyphs::Glyphs> {
+    // Step 1: cut the picture into shapes, at three brightness levels.
+    let layers = shapes::cut(picture, &shapes::LEVELS);
+    // Step 2: find candidate rows of twelve shapes in every layer.
+    let rows = rows::find(&layers);
+    // Step 3: read each glyph, drop rows that are not glyphs, pick the best row.
+    // When that row fails the check of step 5, steps 1 and 2 run again inside step 3,
+    // for ink lighter or darker than what is around it.
+    glyphs::read(picture, &layers, &rows, net)
 }
 
 #[cfg(test)]
@@ -162,8 +201,7 @@ mod tests {
     fn a_row_of_font_glyphs_reads_as_its_address() {
         let png = strip_of("107407647D3B");
         let picture = decode::picture(&png).unwrap();
-        let layers = shapes::cut(&picture, &shapes::LEVELS);
-        let glyphs = glyphs::read(&picture, &layers, &rows::find(&layers)).unwrap();
+        let glyphs = find_glyphs(&picture, net::embedded()).unwrap();
         assert!(glyphs.score > 0.95, "{}", glyphs.score);
         let reading = read(&png).unwrap();
         assert_eq!(reading.address.as_deref(), Some("107407647D3B"));
@@ -190,5 +228,37 @@ mod tests {
     fn a_picture_without_glyphs_reads_nothing() {
         assert_eq!(read(&png(8000, 2)), Ok(Reading::default()));
         assert_eq!(read(&png(640, 480)), Ok(Reading::default()));
+    }
+
+    #[test]
+    fn the_universal_address_puts_the_galaxy_index_after_the_system() {
+        let reading = |address: Option<&str>, galaxy: Option<&str>| Reading {
+            address: address.map(str::to_owned),
+            galaxy: galaxy.map(str::to_owned),
+            ..Reading::default()
+        };
+        let universal = |address, galaxy| reading(address, galaxy).universal_address();
+        assert_eq!(
+            universal(Some("012E0E45A7B3"), Some("Euclid")).as_deref(),
+            Some("00012E000E45A7B3")
+        );
+        assert_eq!(
+            universal(Some("217EB09D79D7"), Some("Hilbert Dimension")).as_deref(),
+            Some("00217E01B09D79D7")
+        );
+        assert_eq!(
+            universal(Some("217EB09D79D7"), Some(GALAXIES[255])).as_deref(),
+            Some("00217EFFB09D79D7")
+        );
+        assert_eq!(universal(Some("217EB09D79D7"), None), None);
+        assert_eq!(universal(None, Some("Euclid")), None);
+        assert_eq!(universal(Some("21"), Some("Euclid")), None);
+        assert_eq!(universal(Some("212é7EB09D79D7"), Some("Euclid")), None);
+        assert_eq!(reading(None, Some("Euclid")).galaxy_number(), Some(1));
+        assert_eq!(
+            reading(None, Some(GALAXIES[255])).galaxy_number(),
+            Some(256)
+        );
+        assert_eq!(reading(None, None).galaxy_number(), None);
     }
 }
