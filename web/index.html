@@ -129,6 +129,7 @@
   .segmented button { border: none; border-left: 1px solid var(--line); }
   .segmented button:first-child { border-left: none; }
   .segmented button:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+  .segmented button:disabled { color: var(--dim); background: none; opacity: .4; cursor: progress; }
 
   #results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .result { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; grid-template-areas: "shot" "gcut" "xcut" "data"; align-content: start; background: var(--panel); border: 1px solid var(--line); isolation: isolate; }
@@ -404,6 +405,12 @@ document.querySelectorAll('[data-as]').forEach(button => button.onclick = async 
 });
 
 let queue = Promise.resolve();
+let reading = 0;
+
+function lockDownloads(change) {
+  reading += change;
+  document.querySelectorAll('[data-as]').forEach(button => { button.disabled = reading > 0; button.title = reading > 0 ? 'Wait until every picture is read' : ''; });
+}
 
 function take(files) {
   const pictures = [...files].filter(file => file?.type.startsWith('image/'));
@@ -411,7 +418,8 @@ function take(files) {
   const cards = pictures.map(newCard);
   results.prepend(...cards);
   recount();
-  cards.forEach((card, i) => { queue = queue.then(() => new Promise(r => setTimeout(r))).then(() => fill(card, pictures[i]).catch(() => { const error = 'it could not be read'; card.reading ??= reader && failed(pictures[i].name, error); cannotOpen(card, error, pictures[i].name); })); });
+  lockDownloads(cards.length);
+  cards.forEach((card, i) => { queue = queue.then(() => new Promise(r => setTimeout(r))).then(() => fill(card, pictures[i]).catch(() => { const error = 'it could not be read'; card.reading ??= reader && failed(pictures[i].name, error); cannotOpen(card, error, pictures[i].name); })).finally(() => lockDownloads(-1)); });
 }
 
 function flash(button, state) {
